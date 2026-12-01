@@ -2,5 +2,8 @@ fastapi
 uvicorn[standard]
 python-multipart
 pillow
-numpy
+numpy<2
+opencv-python-headless==4.10.0.84
 pydantic-settings
+huggingface-hub
+simple-lama-inpainting
