@@ -166,6 +166,10 @@ export default function Studio() {
   /* -------------------------------------------------------------- restore */
   const restore = async () => {
     if (!file || phase === "processing") return;
+    if (activeJob.current) {
+      void deleteJob(activeJob.current);
+      activeJob.current = null;
+    }
     const token = (pollToken.current += 1);
     setPhase("processing");
     setError(null);

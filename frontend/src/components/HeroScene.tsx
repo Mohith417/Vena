@@ -24,7 +24,7 @@ export default function HeroScene() {
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || !supported) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -342,6 +342,14 @@ export default function HeroScene() {
     let frame = 0;
     const clock = new THREE.Clock();
 
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      cancelAnimationFrame(frame);
+      canvas.style.display = "none";
+      host.classList.add("hero-fallback");
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
+
     const renderFrame = () => {
       frame = requestAnimationFrame(renderFrame);
       if (document.hidden) return;
@@ -375,6 +383,7 @@ export default function HeroScene() {
 
     return () => {
       cancelAnimationFrame(frame);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
@@ -385,7 +394,7 @@ export default function HeroScene() {
       renderer.forceContextLoss();
       if (canvas.parentNode === host) host.removeChild(canvas);
     };
-  }, []);
+  }, [supported]);
 
   return (
     <div ref={hostRef} aria-hidden="true" className="pointer-events-none absolute inset-0">
