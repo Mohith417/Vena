@@ -44,16 +44,17 @@ upload -> detect damage mask -> inpaint -> quality score (before/after) -> confi
 - Work in small steps. Explain what you changed in plain language and do not refactor unrelated files.
 
 ## Implementation status (keep this section current)
-The backend is implemented and tested; the frontend is owned by the user.
+Backend and frontend are implemented and tested.
 - `app/api/restore.py` - restore/detect/job endpoints
 - `app/services/` - detection, inpainting, confidence, quality, jobs, pipeline
 - `app/models/` - schemas, U-Net architecture, checkpoint loader
 - `app/utils/` - image helpers, rate limiter
 - `backend/tests/` - offline pytest suite
 - `backend/Dockerfile`, `docs/`, `ml/training/` - deployment, docs, training
+- `frontend/src/components/` - hero, Three.js scene, studio, report, footer
+- `frontend/src/lib/api.ts` - typed client for health, jobs and result images
 
-The frontend is the user's: do not scaffold or restyle pages unless asked. It
-must read `VITE_API_URL`, poll jobs and handle cold starts.
+The frontend reads `VITE_API_URL`, polls jobs and handles cold starts.
 
 ## Hard-won implementation rules
 1. Always close and dilate the damage mask before inpainting
@@ -70,3 +71,12 @@ must read `VITE_API_URL`, poll jobs and handle cold starts.
    claim an improvement that was not measured.
 6. Tests must stay offline: force `INPAINT_BACKEND=classical`,
    `DETECTION_BACKEND=heuristic`, `ALLOW_WEIGHT_DOWNLOAD=false`.
+7. The inpainting margin is a radius: dilate with a `2 * margin + 1` kernel.
+   A kernel of size `margin` only grows the mask by half, and LaMa then
+   reproduces the bright fringe of a tear instead of repairing it.
+8. A residual threshold alone marks eyes, lips and beadwork as scratches.
+   Keep only long, narrow components (length / thickness >= 10) and require a
+   robust absolute threshold (MAD collapses on soft photographs).
+9. A tear is flat, bright and discontinuous from the photo. Gate flat regions
+   on the median difference between the region and a surrounding band; a plain
+   bright sky is flat too, but continuous.

@@ -72,6 +72,12 @@ npm run dev
 Set `VITE_API_URL` in `frontend/.env.local` to the backend origin
 (`http://127.0.0.1:8000` locally, the Space URL in production).
 
+The site is a dark single page with a generated Three.js chrome lens in the
+hero (no external assets, paused off-screen, CSS fallback without WebGL2) and a
+working restore studio: drag-and-drop upload, sensitivity control, job progress,
+before/after slider, damage/confidence/heatmap views, quality report and image
+download.
+
 ## API at a glance
 
 | Method | Path | Purpose |
@@ -138,7 +144,7 @@ Step-by-step: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - [x] Async restore API with damage detection, LaMa inpainting, quality and confidence
 - [x] Hand-painted mask support and a mask preview endpoint
 - [x] Tests, Docker image, CI
-- [ ] Frontend: upload, progress, before/after slider, confidence heatmap view
+- [x] Frontend: cinematic landing page and working studio (upload, progress, before/after slider, confidence views)
 - [ ] Mask brush editing in the UI
 - [ ] Train the U-Net on synthetic damage and publish the checkpoint
 - [ ] Optional: face-aware enhancement and colorisation
