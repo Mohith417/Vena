@@ -394,7 +394,7 @@ export default function HeroScene() {
       renderer.forceContextLoss();
       if (canvas.parentNode === host) host.removeChild(canvas);
     };
-  }, []);
+  }, [supported]);
 
   return (
     <div ref={hostRef} aria-hidden="true" className="pointer-events-none absolute inset-0">
