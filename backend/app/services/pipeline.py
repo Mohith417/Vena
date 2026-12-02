@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+import cv2
 import numpy as np
 
 from app.services import confidence as confidence_service
@@ -25,6 +26,17 @@ Report = Callable[[str, float], None]
 
 def _noop(stage: str, progress: float) -> None:  # pragma: no cover - default
     pass
+
+
+def _match_shape(array: np.ndarray, height: int, width: int) -> np.ndarray:
+    """Force a backend output back to the input resolution.
+
+    Some inpainting models pad their input; the mask, confidence map and
+    before/after difference all require pixel-exact alignment.
+    """
+    if array.shape[:2] == (height, width):
+        return array
+    return cv2.resize(array, (width, height), interpolation=cv2.INTER_LINEAR)
 
 
 @dataclass
@@ -86,7 +98,7 @@ def run_pipeline(
 
     report("Reconstructing missing regions", 0.35)
     inpainter = build_inpainter(None)
-    variants = inpainter.variants(image, mask)
+    variants = [_match_shape(variant, height, width) for variant in inpainter.variants(image, mask)]
     restored = variants[0]
 
     report("Estimating restoration confidence", 0.78)

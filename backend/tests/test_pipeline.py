@@ -62,3 +62,27 @@ def test_confidence_drops_inside_large_holes():
     assert confidence[64, 64] < 128  # centre of the hole is uncertain
     assert summary["mean_confidence"] < 100.0
     assert summary["low_confidence_percent"] > 0.0
+
+
+def test_pipeline_crops_padded_inpainter_output(monkeypatch):
+    """LaMa pads to a multiple of 8; outputs must still match the input size."""
+    import app.services.pipeline as pipeline_module
+
+    image = np.full((61, 83, 3), 120, np.uint8)
+    mask = np.zeros((61, 83), np.uint8)
+    mask[10:30, 10:40] = 255
+
+    class PaddedInpainter:
+        name = "padded"
+
+        def variants(self, img, msk):
+            height, width = img.shape[:2]
+            big = np.full((height + 7, width + 5, 3), 90, np.uint8)
+            return [big, big]
+
+    monkeypatch.setattr(pipeline_module, "build_inpainter", lambda backend: PaddedInpainter())
+    output = pipeline_module.run_pipeline(image, provided_mask=mask)
+
+    assert output.restored.shape == image.shape
+    assert output.confidence.shape == (61, 83)
+    assert output.difference.shape[:2] == (61, 83)

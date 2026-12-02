@@ -100,7 +100,14 @@ class LamaInpainter:
         if not np.any(mask):
             return image.copy()
         result = self._model(image, mask)
-        return np.asarray(result, dtype=np.uint8)
+        result = np.asarray(result, dtype=np.uint8)
+        # LaMa pads the input to a multiple of 8 internally, so its output can
+        # be a few pixels larger than the image. Crop back to the exact size;
+        # otherwise the mask, confidence map and difference image cannot align.
+        height, width = image.shape[:2]
+        if result.shape[0] < height or result.shape[1] < width:
+            result = cv2.resize(result, (width, height), interpolation=cv2.INTER_LINEAR)
+        return np.ascontiguousarray(result[:height, :width])
 
     def variants(self, image: np.ndarray, mask: np.ndarray) -> list[np.ndarray]:
         """Test-time augmentation: original and mirrored inputs.

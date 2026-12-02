@@ -36,3 +36,16 @@ def test_variants_differ_but_stay_in_range(sample):
 
 def test_build_inpainter_respects_settings():
     assert build_inpainter("classical").name == "classical"
+
+
+def test_prepare_mask_dilates_by_the_full_margin():
+    """The inpainting margin is a radius; off-by-half leaves a damage fringe."""
+    from app.utils.images import prepare_mask
+
+    mask = np.zeros((101, 101), dtype=np.uint8)
+    mask[50, 50] = 255
+    grown = prepare_mask(mask, 8)
+
+    assert grown[50, 58] > 0
+    assert grown[50, 62] == 0
+    assert grown[58, 50] > 0

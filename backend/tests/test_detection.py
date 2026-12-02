@@ -31,3 +31,20 @@ def test_higher_sensitivity_marks_at_least_as_much(sample):
     low = HeuristicDetector(0.0).detect(sample.damaged)
     high = HeuristicDetector(1.0).detect(sample.damaged)
     assert high.damage_ratio >= low.damage_ratio
+
+
+def test_flat_torn_patch_is_detected(clean_image):
+    """A white tear on a photo is flat, bright and sharply discontinuous."""
+    damaged = clean_image.copy()
+    damaged[80:130, 150:210] = 250
+
+    result = HeuristicDetector(0.5).detect(damaged)
+    patch = result.mask[80:130, 150:210]
+    assert float((patch > 0).mean()) > 0.8
+
+
+def test_flat_bright_field_is_not_damage():
+    """A plain, evenly lit bright field must not be treated as a hole."""
+    field = np.full((200, 300, 3), 238, dtype=np.uint8)
+    result = HeuristicDetector(0.5).detect(field)
+    assert result.damage_ratio < 0.01

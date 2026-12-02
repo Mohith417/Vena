@@ -68,7 +68,10 @@ def prepare_mask(mask: np.ndarray, margin: int) -> np.ndarray:
         return mask
     closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
     if margin > 1:
-        closed = cv2.dilate(closed, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (margin, margin)))
+        # A kernel of size N grows the mask by (N - 1) / 2 px, so build it from
+        # the margin itself: the documented margin is a radius, not a diameter.
+        size = 2 * margin + 1
+        closed = cv2.dilate(closed, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
     return closed
 
 

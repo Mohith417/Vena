@@ -58,6 +58,42 @@ def _keep_large_components(mask: np.ndarray, min_area_ratio: float, dilate: int 
     return cleaned
 
 
+def _keep_thin_components(
+    mask: np.ndarray, longest: int, min_length: float = 12.0, min_elongation: float = 10.0
+) -> np.ndarray:
+    """Keep only scratch-like components: long, narrow and clearly elongated.
+
+    Faces and fabric contain strong edges too; without this filter eyes, lips
+    and beadwork are "detected" as damage and then inpainted away.
+    """
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if count <= 1:
+        return mask
+
+    distances = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+    thickness_map = np.zeros(count, dtype=np.float32)
+    np.maximum.at(thickness_map, labels.ravel(), distances.ravel())
+
+    cleaned = np.zeros_like(mask)
+    min_area = max(18, int(mask.size * 1.0e-4))
+    max_thickness = max(10.0, 0.02 * longest)
+
+    for index in range(1, count):
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        if area < min_area:
+            continue
+        length = float(max(stats[index, cv2.CC_STAT_WIDTH], stats[index, cv2.CC_STAT_HEIGHT]))
+        thickness = float(thickness_map[index]) * 2.0
+        if length < max(min_length, 0.01 * longest):
+            continue
+        if thickness > max_thickness:
+            continue
+        if length / max(thickness, 1.0) < min_elongation:
+            continue
+        cleaned[labels == index] = 255
+    return cleaned
+
+
 class HeuristicDetector:
     """Classical detector working on colours and local statistics."""
 
@@ -71,21 +107,47 @@ class HeuristicDetector:
         """Scratches, cracks, creases and ink lines."""
         reference = cv2.medianBlur(gray, 15).astype(np.float32)
         residual = gray.astype(np.float32) - reference
-        threshold = 6.0 * (1.3 - 0.6 * self.sensitivity) * _mad_sigma(residual)
+        # An absolute floor matters: MAD collapses on soft photographs, and a
+        # purely relative threshold then marks every eyelash and fabric edge.
+        threshold = max(22.0 * (1.2 - 0.5 * self.sensitivity), 7.0 * _mad_sigma(residual))
         mask = np.zeros(gray.shape, dtype=np.uint8)
         mask[np.abs(residual) > threshold] = 255
-        return _keep_large_components(mask, 1.5e-4)
+        mask = _keep_large_components(mask, 1.0e-4)
+        return _keep_thin_components(mask, max(gray.shape))
 
     def _flat_extremes(self, gray: np.ndarray) -> np.ndarray:
-        """Torn, blown-out or crushed holes: flat and at the ends of the range."""
+        """Torn, blown-out or crushed holes: flat, extreme and discontinuous."""
         values = gray.astype(np.float32)
         local_mean = cv2.blur(values, (9, 9))
         local_sq = cv2.blur(values**2, (9, 9))
         local_std = np.sqrt(np.maximum(local_sq - local_mean**2, 0.0))
-        flat = local_std < 2.5
+
+        bright_cut = 238.0 - 12.0 * self.sensitivity
+        dark_cut = 10.0 + 10.0 * self.sensitivity
         mask = np.zeros(gray.shape, dtype=np.uint8)
-        mask[flat & ((gray > 238) | (gray < 14))] = 255
-        return _keep_large_components(mask, 2.0e-4)
+        mask[(local_std < 3.0) & ((gray >= bright_cut) | (gray <= dark_cut))] = 255
+
+        # A plain sky is flat and bright too. Only keep flat regions that are
+        # clearly different from the photo around them -- loss has an edge.
+        min_area = max(24, int(mask.size * 5.0e-4))
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        inner_kernel = np.ones((7, 7), np.uint8)
+        outer_kernel = np.ones((41, 41), np.uint8)
+        cleaned = np.zeros_like(mask)
+        for index in range(1, count):
+            if int(stats[index, cv2.CC_STAT_AREA]) < min_area:
+                continue
+            component = np.where(labels == index, 255, 0).astype(np.uint8)
+            inner = cv2.dilate(component, inner_kernel) > 0
+            outer = cv2.dilate(component, outer_kernel) > 0
+            band = outer & ~inner
+            if not band.any():
+                continue
+            inside = float(np.median(values[component > 0]))
+            outside = float(np.median(values[band]))
+            if abs(inside - outside) >= 25.0:
+                cleaned[labels == index] = 255
+        return cleaned
 
     def _flat_discolouration(self, image: np.ndarray, gray: np.ndarray) -> np.ndarray:
         """Stains, foxing and mould: flat areas far more colourful than the photo.
